@@ -15,7 +15,13 @@ extern "C" {
 	// MARK: - Creation and Deletion
 
 	/// Initializes a new \c toml::array .
-	CTOMLArray * arrayCreate() { return reinterpret_cast<CTOMLArray *>(new toml::array()); }
+	CTOMLArray * arrayCreate() { return reinterpret_cast<CTOMLArray *>(ctomlTracked(new toml::array())); }
+
+	void arrayDelete(CTOMLArray * array) {
+		if (!array) { return; }
+		delete reinterpret_cast<toml::array *>(array);
+		ctomlTrackDelete();
+	}
 
 	// MARK: - Array Information
 

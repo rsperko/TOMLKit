@@ -28,13 +28,14 @@ toml::time cTOMLTimeToTomlTime(CTOMLTime time) {
 }
 
 CTOMLDateTime tomlDateTimeToCTOMLDateTime(toml::date_time dateTime) {
-	return CTOMLDateTime {
-		.date = tomlDateToCTOMLDate(dateTime.date),
-		.time = tomlTimeToCTOMLTime(dateTime.time),
-		.offset = dateTime.offset.has_value()
-					  ? new CTOMLTimeOffset { .minutes = dateTime.offset.value().minutes }
-					  : NULL
-	};
+	CTOMLTimeOffset * offset = NULL;
+	if (dateTime.offset.has_value()) {
+		offset = (CTOMLTimeOffset *) malloc(sizeof(CTOMLTimeOffset));
+		offset->minutes = dateTime.offset.value().minutes;
+	}
+	return CTOMLDateTime { .date = tomlDateToCTOMLDate(dateTime.date),
+						   .time = tomlTimeToCTOMLTime(dateTime.time),
+						   .offset = offset };
 }
 
 toml::date_time cTOMLDateTimeToTomlDateTime(CTOMLDateTime dateTime) {

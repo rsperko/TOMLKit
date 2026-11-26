@@ -154,53 +154,62 @@ public final class TOMLTable:
 
 	/// An `Array` of the keys in this table.
 	public var keys: [String] {
-		let pointer = tableGetKeys(self.tablePointer)
-		var keyArray: [String] = []
-		for i in 0..<self.count {
-			keyArray.append(String(cString: pointer[i]))
+		self.withPointer { tablePointer in
+			let count = tableSize(tablePointer)
+			guard count > 0 else { return [] }
+			let pointer = tableGetKeys(tablePointer)
+			defer { free(UnsafeMutableRawPointer(mutating: pointer)) }
+			return (0..<count).map { takeCString(pointer[$0]) }
 		}
-
-		return keyArray
 	}
 
 	/// An `Array` of the `TOMValue`s in this table.
 	public var values: [TOMLValue] {
-		let pointer = tableGetValues(self.tablePointer)
-		var tomlValueArray: [TOMLValue] = []
-
-		for i in 0..<self.count {
-			tomlValueArray.append(TOMLValue(tomlValuePointer: pointer[i]))
+		self.withPointer { tablePointer in
+			let count = tableSize(tablePointer)
+			guard count > 0 else { return [] }
+			let pointer = tableGetValues(tablePointer)
+			defer { free(UnsafeMutableRawPointer(mutating: pointer)) }
+			return (0..<count).map { TOMLValue(tomlValuePointer: pointer[$0], owner: self.owner) }
 		}
-
-		return tomlValueArray
 	}
 
 	/// Whether this `TOMLTable` is an [inline table](https://toml.io/en/v1.0.0#inline-table) or not.
 	///
 	/// Use the `get`ter to check if this table is an inline table, and use the `set`ter to make this an inline table.
 	public var inline: Bool {
-		get { tableInline(self.tablePointer) }
-		set { tableSetInline(self.tablePointer, newValue) }
+		get { self.withPointer { tableInline($0) } }
+		set { self.withPointer { tableSetInline($0, newValue) } }
 	}
 
-	/// A pointer to the underlying `toml::table`.
-	var tablePointer: OpaquePointer
+	/// A pointer to the underlying `toml::table`. Read it only through ``withPointer(_:)``.
+	private let tablePointer: OpaquePointer
+
+	/// Keeps the tree that `tablePointer` lives in alive.
+	let owner: NodeOwner
+
+	/// Calls `body` with the `toml::table` pointer while the tree it lives in is guaranteed to stay alive.
+	func withPointer<R>(_ body: (OpaquePointer) throws -> R) rethrows -> R {
+		try withExtendedLifetime(self.owner) { try body(self.tablePointer) }
+	}
 
 	/// The amount of elements in the table.
-	public var count: Int { tableSize(self.tablePointer) }
+	public var count: Int { self.withPointer { tableSize($0) } }
 
 	/// Whether the table is empty or not.
-	public var isEmpty: Bool { tableIsEmpty(self.tablePointer) }
+	public var isEmpty: Bool { self.withPointer { tableIsEmpty($0) } }
 
 	/// Whether every element in the table is of the same type.
 	public var isHomogeneous: Bool {
-		tableIsHomogeneous(self.tablePointer)
+		self.withPointer { tableIsHomogeneous($0) }
 	}
 
 	/// Create a new `TOMLTable`.
 	/// - Parameter inline: Whether this table will be an [inline table](https://toml.io/en/v1.0.0#inline-table) or not.
 	public init(inline: Bool = false) {
-		self.tablePointer = tableCreate()
+		let pointer = tableCreate()
+		self.tablePointer = pointer
+		self.owner = .table(pointer)
 		self.inline = inline
 	}
 
@@ -219,12 +228,15 @@ public final class TOMLTable:
 	/// - Throws: ``TOMLParseError`` if an error occurs during parsing.
 	public init(string: String) throws {
 		let errorPointer = UnsafeMutablePointer<CTOMLParseError>.allocate(capacity: 1)
+		defer { errorPointer.deallocate() }
 
 		guard let table = string.withCString({ tableCreateFromString($0, errorPointer) }) else {
+			defer { free(UnsafeMutablePointer(mutating: errorPointer.pointee.description)) }
 			throw TOMLParseError(cTOMLParseError: errorPointer.pointee)
 		}
 
 		self.tablePointer = table
+		self.owner = .table(table)
 	}
 
 	/// Creates a `TOMLTable` by encoding `value` using ``TOMLEncoder``.
@@ -232,7 +244,8 @@ public final class TOMLTable:
 	///   - string: An `Encodable` struct.
 	/// - Throws: ``EncodingError`` if an error occurs during encoding.
 	public convenience init<V: Encodable>(_ value: V) throws {
-		try self.init(tablePointer: TOMLEncoder().encode(value).tablePointer)
+		let table: TOMLTable = try TOMLEncoder().encode(value)
+		self.init(tablePointer: table.withPointer { $0 }, owner: table.owner)
 	}
 
 	public required convenience init(dictionaryLiteral elements: (String, TOMLValueConvertible)...) {
@@ -240,8 +253,9 @@ public final class TOMLTable:
 		elements.forEach({ self[$0] = $1 })
 	}
 
-	init(tablePointer: OpaquePointer) {
+	init(tablePointer: OpaquePointer, owner: NodeOwner) {
 		self.tablePointer = tablePointer
+		self.owner = owner
 	}
 
 	public func encode(to encoder: Encoder) throws {
@@ -264,17 +278,18 @@ public final class TOMLTable:
 
 	/// Removes all the values from the table.
 	public func clear() {
-		tableClear(self.tablePointer)
+		self.withPointer { tableClear($0) }
 	}
 
 	/// Insert a value into this `TOMLTable`, or retrieve a value.
 	public subscript(key: String) -> TOMLValueConvertible? {
 		get {
-			guard let pointer = tableGetNode(self.tablePointer, key) else { return nil }
-			return TOMLValue(tomlValuePointer: pointer)
+			self.withPointer { tablePointer in
+				tableGetNode(tablePointer, key).map { TOMLValue(tomlValuePointer: $0, owner: self.owner) }
+			}
 		}
 		set(value) {
-			value?.tomlValue.replaceOrInsertInTable(tablePointer: self.tablePointer, key: key)
+			self.withPointer { value?.tomlValue.replaceOrInsertInTable(tablePointer: $0, key: key) }
 		}
 	}
 
@@ -293,25 +308,27 @@ public final class TOMLTable:
 			.indentations,
 		]
 	) -> String {
-		switch format {
-			case .toml: return String(cString: tableConvertToTOML(self.tablePointer, options.rawValue))
-			case .json: return String(cString: tableConvertToJSON(self.tablePointer, options.rawValue))
-			case .yaml: return String(cString: tableConvertToYAML(self.tablePointer, options.rawValue))
+		self.withPointer { tablePointer in
+			switch format {
+				case .toml: return takeCString(tableConvertToTOML(tablePointer, options.rawValue))
+				case .json: return takeCString(tableConvertToJSON(tablePointer, options.rawValue))
+				case .yaml: return takeCString(tableConvertToYAML(tablePointer, options.rawValue))
+			}
 		}
 	}
 
 	// MARK: - Protocol Functions
 
 	public static func == (lhs: TOMLTable, rhs: TOMLTable) -> Bool {
-		tableEqual(lhs.tablePointer, rhs.tablePointer)
+		lhs.withPointer { l in rhs.withPointer { r in tableEqual(l, r) } }
 	}
 
 	func insertIntoTable(tablePointer: OpaquePointer, key: String) {
-		tableInsertTable(tablePointer, key, self.tablePointer)
+		self.withPointer { tableInsertTable(tablePointer, key, $0) }
 	}
 
 	func insertIntoArray(arrayPointer: OpaquePointer, index: Int) {
-		arrayInsertTable(arrayPointer, Int64(index), self.tablePointer)
+		self.withPointer { arrayInsertTable(arrayPointer, Int64(index), $0) }
 	}
 
 	struct TableCodingKey: CodingKey {

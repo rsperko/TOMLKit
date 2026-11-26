@@ -34,7 +34,7 @@ public struct TOMLDate: Codable, Equatable, CustomDebugStringConvertible, TOMLVa
 	public var tomlValue: TOMLValue { get { .init(self) } set {} }
 
 	public var debugDescription: String {
-		String(cString: cTOMLDateToTOML(self.cTOMLDate))
+		takeCString(cTOMLDateToTOML(self.cTOMLDate))
 	}
 
 	public init(year: Int, month: Int, day: Int) {
@@ -98,7 +98,7 @@ public struct TOMLTime: Codable, Equatable, CustomDebugStringConvertible, TOMLVa
 	}
 
 	public var debugDescription: String {
-		String(cString: cTOMLTimeToTOML(self.cTOMLTime))
+		takeCString(cTOMLTimeToTOML(self.cTOMLTime))
 	}
 
 	public var tomlValue: TOMLValue { get { .init(self) } set {} }
@@ -152,21 +152,20 @@ public struct TOMLDateTime: Codable, Equatable, CustomDebugStringConvertible, TO
 	public var time: TOMLTime
 	public internal(set) var offset: TOMLTimeOffset?
 
-	var cTOMLDateTime: CTOMLDateTime {
-		var offsetPointer: UnsafeMutablePointer<CTOMLTimeOffset>?
-
-		if let o = offset {
-			offsetPointer = .allocate(capacity: 1)
-			offsetPointer!.pointee = o.cTOMLTimeOffset
+	func withCTOMLDateTime<R>(_ body: (CTOMLDateTime) -> R) -> R {
+		guard let offset = self.offset else {
+			return body(CTOMLDateTime(date: self.date.cTOMLDate, time: self.time.cTOMLTime, offset: nil))
 		}
-
-		return CTOMLDateTime(date: self.date.cTOMLDate, time: self.time.cTOMLTime, offset: offsetPointer)
+		var cOffset = offset.cTOMLTimeOffset
+		return withUnsafeMutablePointer(to: &cOffset) {
+			body(CTOMLDateTime(date: self.date.cTOMLDate, time: self.time.cTOMLTime, offset: $0))
+		}
 	}
 
 	public var tomlValue: TOMLValue { get { .init(self) } set {} }
 
 	public var debugDescription: String {
-		String(cString: cTOMLDateTimeToTOML(self.cTOMLDateTime))
+		self.withCTOMLDateTime({ takeCString(cTOMLDateTimeToTOML($0)) })
 	}
 
 	public var type: TOMLType { .dateTime }

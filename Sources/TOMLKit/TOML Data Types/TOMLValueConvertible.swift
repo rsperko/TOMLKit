@@ -55,92 +55,82 @@ public protocol TOMLValueConvertible: CustomDebugStringConvertible {
 public extension TOMLValueConvertible {
 	/// Converts this `TOMLValueConvertible` to a `Bool`. If the conversion fails, this will return `nil`.
 	var bool: Bool? {
-		guard
-			self.tomlValue.type == .bool,
-			let pointer = nodeAsBool(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return pointer.pointee
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .bool, let result = nodeAsBool(pointer) else { return nil }
+			return takeMalloced(result) { $0 }
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to an `Int`. If the conversion fails, this will return `nil`.
 	var int: Int? {
-		guard
-			self.tomlValue.type == .int,
-			let pointer = nodeAsInt(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return Int(pointer.pointee)
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .int, let result = nodeAsInt(pointer) else { return nil }
+			return takeMalloced(result) { Int($0) }
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `Double`. If the conversion fails, this will return `nil`.
 	var double: Double? {
-		guard
-			self.tomlValue.type == .double,
-			let pointer = nodeAsDouble(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return pointer.pointee
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .double, let result = nodeAsDouble(pointer) else { return nil }
+			return takeMalloced(result) { $0 }
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `String`. If the conversion fails, this will return `nil`.
 	var string: String? {
-		guard
-			self.tomlValue.type == .string,
-			let pointer = nodeAsString(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return String(cString: pointer)
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .string, let result = nodeAsString(pointer) else { return nil }
+			return takeCString(result)
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLDate`. If the conversion fails, this will return `nil`.
 	var date: TOMLDate? {
-		guard
-			self.tomlValue.type == .date,
-			let pointer = nodeAsDate(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return TOMLDate(cTOMLDate: pointer.pointee)
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .date, let result = nodeAsDate(pointer) else { return nil }
+			return takeMalloced(result) { TOMLDate(cTOMLDate: $0) }
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLTime`. If the conversion fails, this will return `nil`.
 	var time: TOMLTime? {
-		guard
-			self.tomlValue.type == .time,
-			let pointer = nodeAsTime(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return TOMLTime(cTOMLTime: pointer.pointee)
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .time, let result = nodeAsTime(pointer) else { return nil }
+			return takeMalloced(result) { TOMLTime(cTOMLTime: $0) }
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLDateTime`. If the conversion fails, this will return `nil`.
 	var dateTime: TOMLDateTime? {
-		guard
-			self.tomlValue.type == .dateTime,
-			let pointer = nodeAsDateTime(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return TOMLDateTime(cTOMLDateTime: pointer.pointee)
+		let value = self.tomlValue
+		return value.withPointer { pointer in
+			guard value.type == .dateTime, let result = nodeAsDateTime(pointer) else { return nil }
+			return takeMalloced(result) { cDateTime in
+				defer { free(cDateTime.offset) }
+				return TOMLDateTime(cTOMLDateTime: cDateTime)
+			}
+		}
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLTable`. If the conversion fails, this will return `nil`.
 	var table: TOMLTable? {
-		guard
-			self.tomlValue.type == .table,
-			let pointer = nodeAsTable(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return TOMLTable(tablePointer: pointer)
+		let value = self.tomlValue
+		guard value.type == .table, let pointer = value.withPointer({ nodeAsTable($0) }) else { return nil }
+		return TOMLTable(tablePointer: pointer, owner: value.owner)
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLArray`. If the conversion fails, this will return `nil`.
 	var array: TOMLArray? {
-		guard
-			self.tomlValue.type == .array,
-			let pointer = nodeAsArray(self.tomlValue.tomlValuePointer)
-		else { return nil }
-
-		return TOMLArray(arrayPointer: pointer)
+		let value = self.tomlValue
+		guard value.type == .array, let pointer = value.withPointer({ nodeAsArray($0) }) else { return nil }
+		return TOMLArray(arrayPointer: pointer, owner: value.owner)
 	}
 
 	/// Converts this `TOMLValueConvertible` to a `TOMLArray`, then returns the `TOMLValue` at `index`, If the conversion

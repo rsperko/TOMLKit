@@ -17,60 +17,60 @@
 import CTOML
 
 public extension TOMLValue {
-	internal init(tomlValuePointer: OpaquePointer) {
-		self.tomlValuePointer = tomlValuePointer
+	internal init(owning pointer: OpaquePointer) {
+		self.init(tomlValuePointer: pointer, owner: .node(pointer))
 	}
 
 	init(booleanLiteral value: Bool) {
-		self.tomlValuePointer = nodeFromBool(value)
+		self.init(owning: nodeFromBool(value))
 	}
 
 	init<I: FixedWidthInteger>(_ value: I) {
-		self.tomlValuePointer = nodeFromInt(Int64(value))
+		self.init(owning: nodeFromInt(Int64(value)))
 	}
 
 	init(integerLiteral value: Int) {
-		self.tomlValuePointer = nodeFromInt(Int64(value))
+		self.init(owning: nodeFromInt(Int64(value)))
 	}
 
 	init(_ value: TOMLInt) {
-		self.tomlValuePointer = nodeFromInt(Int64(value.value))
+		self.init(owning: nodeFromInt(Int64(value.value)))
 		self.tomlInt = value
 	}
 
 	init(floatLiteral value: Double) {
-		self.tomlValuePointer = nodeFromDouble(value)
+		self.init(owning: nodeFromDouble(value))
 	}
 
 	init(stringLiteral value: String) {
-		self.tomlValuePointer = nodeFromString(value)
+		self.init(owning: nodeFromString(value))
 	}
 
 	init(_ value: TOMLDate) {
-		self.tomlValuePointer = nodeFromDate(value.cTOMLDate)
+		self.init(owning: nodeFromDate(value.cTOMLDate))
 	}
 
 	init(_ value: TOMLTime) {
-		self.tomlValuePointer = nodeFromTime(value.cTOMLTime)
+		self.init(owning: nodeFromTime(value.cTOMLTime))
 	}
 
 	init(_ value: TOMLDateTime) {
-		self.tomlValuePointer = nodeFromDateTime(value.cTOMLDateTime)
+		self.init(owning: value.withCTOMLDateTime({ nodeFromDateTime($0) }))
 	}
 
 	init(_ value: TOMLTable) {
-		self.tomlValuePointer = nodeFromTable(value.tablePointer)
+		self.init(tomlValuePointer: value.withPointer { nodeFromTable($0) }, owner: value.owner)
 	}
 
 	init(dictionaryLiteral elements: (String, TOMLValue)...) {
-		self.tomlValuePointer = TOMLTable(Dictionary(uniqueKeysWithValues: elements)).tablePointer
+		self.init(TOMLTable(Dictionary(uniqueKeysWithValues: elements)))
 	}
 
 	init(_ value: TOMLArray) {
-		self.tomlValuePointer = nodeFromArray(value.arrayPointer)
+		self.init(tomlValuePointer: value.withPointer { nodeFromArray($0) }, owner: value.owner)
 	}
 
 	init(arrayLiteral elements: TOMLValue...) {
-		self.tomlValuePointer = TOMLArray(elements).arrayPointer
+		self.init(TOMLArray(elements))
 	}
 }

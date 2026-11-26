@@ -18,7 +18,7 @@ import CTOML
 
 public extension TOMLTable {
 	func contains(key: String) -> Bool {
-		tableContains(self.tablePointer, key)
+		self.withPointer { tableContains($0, key) }
 	}
 
 	func contains(element: TOMLValueConvertible) -> Bool {
@@ -32,16 +32,16 @@ public extension TOMLTable {
 	}
 
 	func insert(_ value: TOMLValueConvertible, at key: String) {
-		value.tomlValue.insertIntoTable(tablePointer: self.tablePointer, key: key)
+		self.withPointer { value.tomlValue.insertIntoTable(tablePointer: $0, key: key) }
 	}
 
 	/// Remove the element at `key` from this table.
 	///
 	/// - Returns: `nil` if there was no value at `key`, or the value that was deleted at `key`.
 	@discardableResult func remove(at key: String) -> TOMLValueConvertible? {
-		if let v = self[key]?.tomlValue.tomlValuePointer {
-			let element = TOMLValue(tomlValuePointer: copyNode(v))
-			tableRemoveElement(self.tablePointer, key)
+		if let v = self[key]?.tomlValue {
+			let element = v.copy()
+			self.withPointer { tableRemoveElement($0, key) }
 			return element
 		} else {
 			return nil

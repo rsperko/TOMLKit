@@ -21,5 +21,13 @@ toml::time cTOMLTimeToTomlTime(CTOMLTime time);
 CTOMLDateTime tomlDateTimeToCTOMLDateTime(toml::date_time dateTime);
 toml::date_time cTOMLDateTimeToTomlDateTime(CTOMLDateTime dateTime);
 
+void ctomlTrackNew();
+void ctomlTrackDelete();
+
+template <typename T> T * ctomlTracked(T * node) {
+	ctomlTrackNew();
+	return node;
+}
+
 #endif
 #endif /* Conversion_hpp */

@@ -131,6 +131,9 @@ extern "C" {
 	/// Initializes a new \c toml::array .
 	CTOMLArray * arrayCreate();
 
+	/// Deletes an array created by \c arrayCreate .
+	void arrayDelete(CTOMLArray * array);
+
 	// MARK: - Array - Information
 
 	/// Checks whether \c array1 is equal to \c array2 .
@@ -217,6 +220,9 @@ extern "C" {
 	// MARK: - Table - Creation and Deletion
 	/// Initializes a new \c toml::table .
 	CTOMLTable * tableCreate();
+
+	/// Deletes a table created by \c tableCreate or \c tableCreateFromString .
+	void tableDelete(CTOMLTable * table);
 
 	/// Creates a \c toml::table from a string containing a TOML document.
 	/// @param tomlStr The string containing the TOML document.
@@ -305,6 +311,9 @@ extern "C" {
 	/// Copies \c n and returns the copy.
 	CTOMLNode * copyNode(CTOMLNode * n);
 
+	/// Deletes a node created by \c copyNode or a \c nodeFrom function that allocates a new node.
+	void nodeDelete(CTOMLNode * node);
+
 	// MARK: - Date, Time, and Date Time Conversion
 	/// Convert \c date to TOML.
 	const char * _Nonnull cTOMLDateToTOML(CTOMLDate date);
@@ -364,7 +373,7 @@ extern "C" {
 	/// Retrieves a \c CTOMLTime from the \c node .
 	const CTOMLTime * _Nullable nodeAsTime(CTOMLNode * _Nonnull node);
 
-	/// Retrieves a \c CTOMLDateTime from the \c node .
+	/// Retrieves a \c CTOMLDateTime from the \c node . The result and its \c offset are allocated with \c malloc .
 	const CTOMLDateTime * _Nullable nodeAsDateTime(CTOMLNode * _Nonnull node);
 
 	/// Retrieves a \c CTOMLTable from the \c node .

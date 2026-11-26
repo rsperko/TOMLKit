@@ -1,0 +1,4 @@
+module CTOMLTestSupport {
+	header "CTOMLTestSupport.h"
+	export *
+}

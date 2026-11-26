@@ -111,27 +111,38 @@ public final class TOMLArray:
 
 	public var endIndex: Int { self.count }
 
-	public var count: Int { arraySize(self.arrayPointer) }
+	public var count: Int { self.withPointer { arraySize($0) } }
 
 	/// If this array is empty.
-	public var isEmpty: Bool { arrayIsEmpty(self.arrayPointer) }
+	public var isEmpty: Bool { self.withPointer { arrayIsEmpty($0) } }
 
 	public var debugDescription: String {
-		String(cString: arrayConvertToTOML(self.arrayPointer))
+		self.withPointer { takeCString(arrayConvertToTOML($0)) }
 	}
 
 	public var tomlValue: TOMLValue { get { .init(self) } set {} }
 
-	/// A pointer to the underlying `toml::array`.
-	let arrayPointer: OpaquePointer
+	/// A pointer to the underlying `toml::array`. Read it only through ``withPointer(_:)``.
+	private let arrayPointer: OpaquePointer
 
-	init(arrayPointer: OpaquePointer) {
+	/// Keeps the tree that `arrayPointer` lives in alive.
+	let owner: NodeOwner
+
+	/// Calls `body` with the `toml::array` pointer while the tree it lives in is guaranteed to stay alive.
+	func withPointer<R>(_ body: (OpaquePointer) throws -> R) rethrows -> R {
+		try withExtendedLifetime(self.owner) { try body(self.arrayPointer) }
+	}
+
+	init(arrayPointer: OpaquePointer, owner: NodeOwner) {
 		self.arrayPointer = arrayPointer
+		self.owner = owner
 	}
 
 	/// Create a new `TOMLArray`.
 	public required init() {
-		self.arrayPointer = arrayCreate()
+		let pointer = arrayCreate()
+		self.arrayPointer = pointer
+		self.owner = .array(pointer)
 	}
 
 	/// Creates a new `TOMLArray` using the contents of a Swift `Array`.
@@ -152,19 +163,19 @@ public final class TOMLArray:
 
 	/// Remove all the elements from this array.
 	public func clear() {
-		arrayClear(self.arrayPointer)
+		self.withPointer { arrayClear($0) }
 	}
 
 	func insertIntoTable(tablePointer: OpaquePointer, key: String) {
-		tableInsertArray(tablePointer, key, self.arrayPointer)
+		self.withPointer { tableInsertArray(tablePointer, key, $0) }
 	}
 
 	func insertIntoArray(arrayPointer: OpaquePointer, index: Int) {
-		arrayInsertArray(arrayPointer, Int64(index), self.arrayPointer)
+		self.withPointer { arrayInsertArray(arrayPointer, Int64(index), $0) }
 	}
 
 	public static func == (lhs: TOMLArray, rhs: TOMLArray) -> Bool {
-		arrayEqual(lhs.arrayPointer, rhs.arrayPointer)
+		lhs.withPointer { l in rhs.withPointer { r in arrayEqual(l, r) } }
 	}
 
 	public func makeIterator() -> TOMLArrayIterator {

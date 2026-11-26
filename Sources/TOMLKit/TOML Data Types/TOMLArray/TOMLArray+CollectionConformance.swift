@@ -31,11 +31,12 @@ extension TOMLArray:
 	}
 
 	public func append(_ newElement: Element) {
-		newElement.tomlValue.insertIntoArray(arrayPointer: self.arrayPointer, index: self.endIndex)
+		let index = self.endIndex
+		self.withPointer { newElement.tomlValue.insertIntoArray(arrayPointer: $0, index: index) }
 	}
 
 	public func insert(_ newElement: Element, at i: Index) {
-		newElement.tomlValue.insertIntoArray(arrayPointer: self.arrayPointer, index: i)
+		self.withPointer { newElement.tomlValue.insertIntoArray(arrayPointer: $0, index: i) }
 	}
 
 	public func removeFirst() -> TOMLValueConvertible {
@@ -49,7 +50,7 @@ extension TOMLArray:
 		self.isEmptyPrecondition()
 		self.checkIndex(i)
 		let element = self[i].tomlValue.copy()
-		arrayRemoveElement(self.arrayPointer, Int64(i))
+		self.withPointer { arrayRemoveElement($0, Int64(i)) }
 		return element
 	}
 
@@ -79,11 +80,10 @@ extension TOMLArray:
 	public subscript(index: Index) -> Element {
 		get {
 			self.checkIndex(index)
-			let pointer = arrayGetNode(self.arrayPointer, Int64(index))
-			return TOMLValue(tomlValuePointer: pointer)
+			return self.withPointer { TOMLValue(tomlValuePointer: arrayGetNode($0, Int64(index)), owner: self.owner) }
 		}
 		set(value) {
-			value.tomlValue.replaceInArray(arrayPointer: self.arrayPointer, index: index)
+			self.withPointer { value.tomlValue.replaceInArray(arrayPointer: $0, index: index) }
 		}
 	}
 }

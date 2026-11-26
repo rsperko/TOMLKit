@@ -15,7 +15,13 @@ extern "C" {
 
 	// MARK: - Table Creation and Deletion
 	/// Initializes a new \c toml::table .
-	CTOMLTable * tableCreate() { return reinterpret_cast<CTOMLTable *>(new toml::table()); }
+	CTOMLTable * tableCreate() { return reinterpret_cast<CTOMLTable *>(ctomlTracked(new toml::table())); }
+
+	void tableDelete(CTOMLTable * table) {
+		if (!table) { return; }
+		delete reinterpret_cast<toml::table *>(table);
+		ctomlTrackDelete();
+	}
 
 	/// Creates a \c toml::table from a string containing a TOML document.
 	/// @param tomlStr The string containing the TOML document.
@@ -24,7 +30,7 @@ extern "C" {
 	CTOMLTable * _Nullable tableCreateFromString(
 		const char * _Nonnull tomlStr, CTOMLParseError * _Nonnull errorPointer) {
 		try {
-			return reinterpret_cast<CTOMLTable *>(new toml::table(toml::parse(tomlStr)));
+			return reinterpret_cast<CTOMLTable *>(ctomlTracked(new toml::table(toml::parse(tomlStr))));
 		} catch (toml::parse_error & e) {
 			*errorPointer = CTOMLParseError {
 				.description = strdup(std::string(e.description()).c_str()),

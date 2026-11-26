@@ -7,18 +7,25 @@
 #include "Conversion.hpp"
 #include "toml.hpp"
 #include <CTOML/CTOML.h>
+#include <atomic>
 #include <iostream>
 #include <string>
+
+static std::atomic<int64_t> liveNodes { 0 };
+
+void ctomlTrackNew() { liveNodes.fetch_add(1, std::memory_order_relaxed); }
+
+void ctomlTrackDelete() { liveNodes.fetch_sub(1, std::memory_order_relaxed); }
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+	/// Declared only by the test-support target, so it stays out of the public header.
+	int64_t ctomlLiveNodeCount(void) { return liveNodes.load(std::memory_order_relaxed); }
+
 	/// The TOML type of \c node .
 	CTOMLNodeType nodeType(CTOMLNode * node) {
-		auto a = reinterpret_cast<toml::node *>(node);
-		auto b = a->as<toml::date_time>()->type();
-
 		auto type = reinterpret_cast<toml::node *>(node)->type();
 
 		switch (type) {
@@ -60,39 +67,39 @@ extern "C" {
 		auto node = reinterpret_cast<toml::node *>(n);
 		switch (node->type()) {
 			case toml::node_type::array: {
-				return reinterpret_cast<CTOMLNode *>(new toml::array(*node->as_array()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::array(*node->as_array())));
 				break;
 			}
 			case toml::node_type::table: {
-				return reinterpret_cast<CTOMLNode *>(new toml::table(*node->as_table()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::table(*node->as_table())));
 				break;
 			}
 			case toml::node_type::string: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_string()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_string())));
 				break;
 			}
 			case toml::node_type::integer: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_integer()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_integer())));
 				break;
 			}
 			case toml::node_type::floating_point: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_floating_point()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_floating_point())));
 				break;
 			}
 			case toml::node_type::boolean: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_boolean()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_boolean())));
 				break;
 			}
 			case toml::node_type::date: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_date()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_date())));
 				break;
 			}
 			case toml::node_type::time: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_time()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_time())));
 				break;
 			}
 			case toml::node_type::date_time: {
-				return reinterpret_cast<CTOMLNode *>(new toml::value(*node->as_date_time()));
+				return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(*node->as_date_time())));
 				break;
 			}
 			case toml::node_type::none: {
@@ -102,42 +109,48 @@ extern "C" {
 		}
 	}
 
+	void nodeDelete(CTOMLNode * node) {
+		if (!node) { return; }
+		delete reinterpret_cast<toml::node *>(node);
+		ctomlTrackDelete();
+	}
+
 	// MARK: - Creation
 
 	/// Creates a \c CTOMLNode from \c b .
 	CTOMLNode * _Nonnull nodeFromBool(bool b) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value<bool>(b));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value<bool>(b)));
 	}
 
 	/// Creates a \c CTOMLNode from \c i .
 	CTOMLNode * _Nonnull nodeFromInt(int64_t i) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value(i));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value(i)));
 	}
 
 	/// Creates a \c CTOMLNode from \c d .
 	CTOMLNode * _Nonnull nodeFromDouble(double d) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value<double>(d));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value<double>(d)));
 	}
 
 	/// Creates a \c CTOMLNode from \c s .
 	CTOMLNode * _Nonnull nodeFromString(const char * _Nonnull s) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value<std::string>(std::string(s)));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value<std::string>(std::string(s))));
 	}
 
 	/// Creates a \c CTOMLNode from \c d .
 	CTOMLNode * _Nonnull nodeFromDate(CTOMLDate d) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value<toml::date>(cTOMLDateToTomlDate(d)));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value<toml::date>(cTOMLDateToTomlDate(d))));
 	}
 
 	/// Creates a \c CTOMLNode from \c t .
 	CTOMLNode * _Nonnull nodeFromTime(CTOMLTime t) {
-		return reinterpret_cast<CTOMLNode *>(new toml::value<toml::time>(cTOMLTimeToTomlTime(t)));
+		return reinterpret_cast<CTOMLNode *>(ctomlTracked(new toml::value<toml::time>(cTOMLTimeToTomlTime(t))));
 	}
 
 	/// Creates a \c CTOMLNode from \c dt .
 	CTOMLNode * _Nonnull nodeFromDateTime(CTOMLDateTime dt) {
 		return reinterpret_cast<CTOMLNode *>(
-			new toml::value<toml::date_time>(cTOMLDateTimeToTomlDateTime(dt)));
+			ctomlTracked(new toml::value<toml::date_time>(cTOMLDateTimeToTomlDateTime(dt))));
 	}
 
 	/// Creates a \c CTOMLNode from \c t .

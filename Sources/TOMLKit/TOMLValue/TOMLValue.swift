@@ -28,13 +28,26 @@ public struct TOMLValue:
 	CustomDebugStringConvertible,
 	TOMLValueConvertible
 {
-	/// The pointer to the underlying `toml::node`.
-	let tomlValuePointer: OpaquePointer
+	/// The pointer to the underlying `toml::node`. Read it only through ``withPointer(_:)``.
+	private let tomlValuePointer: OpaquePointer
+
+	/// Keeps the tree that `tomlValuePointer` lives in alive.
+	let owner: NodeOwner
 
 	var tomlInt: TOMLInt?
 
+	init(tomlValuePointer: OpaquePointer, owner: NodeOwner) {
+		self.tomlValuePointer = tomlValuePointer
+		self.owner = owner
+	}
+
+	/// Calls `body` with the `toml::node` pointer while the tree it lives in is guaranteed to stay alive.
+	func withPointer<R>(_ body: (OpaquePointer) throws -> R) rethrows -> R {
+		try withExtendedLifetime(self.owner) { try body(self.tomlValuePointer) }
+	}
+
 	public var type: TOMLType {
-		nodeType(self.tomlValuePointer).tomlType
+		self.withPointer { nodeType($0).tomlType }
 	}
 
 	public var tomlValue: TOMLValue { get { self } set {} }
@@ -57,7 +70,7 @@ public struct TOMLValue:
 	}
 
 	func copy() -> TOMLValue {
-		TOMLValue(tomlValuePointer: copyNode(self.tomlValuePointer))
+		TOMLValue(owning: self.withPointer { copyNode($0) })
 	}
 
 	public static func == (lhs: TOMLValue, rhs: TOMLValue) -> Bool {
@@ -83,7 +96,7 @@ public struct TOMLValue:
 		if let t = self.tomlInt {
 			tableInsertInt(tablePointer, key, Int64(t.value), t.options.rawValue)
 		} else {
-			tableInsertNode(tablePointer, key, self.tomlValuePointer)
+			self.withPointer { tableInsertNode(tablePointer, key, $0) }
 		}
 	}
 
@@ -91,7 +104,7 @@ public struct TOMLValue:
 		if let t = self.tomlInt {
 			tableReplaceOrInsertInt(tablePointer, key, Int64(t.value), t.options.rawValue)
 		} else {
-			tableReplaceOrInsertNode(tablePointer, key, self.tomlValuePointer)
+			self.withPointer { tableReplaceOrInsertNode(tablePointer, key, $0) }
 		}
 	}
 
@@ -103,16 +116,16 @@ public struct TOMLValue:
 		if let t = self.tomlInt {
 			arrayInsertInt(arrayPointer, Int64(index), Int64(t.value), t.options.rawValue)
 		} else {
-			arrayInsertNode(arrayPointer, Int64(index), self.tomlValuePointer)
+			self.withPointer { arrayInsertNode(arrayPointer, Int64(index), $0) }
 		}
 	}
 
 	func replaceInArray(arrayPointer: OpaquePointer, index: Int) {
 		switch self.type {
 			case .table:
-				arrayReplaceTable(arrayPointer, Int64(index), self.table!.tablePointer)
+				self.table!.withPointer { arrayReplaceTable(arrayPointer, Int64(index), $0) }
 			case .array:
-				arrayReplaceArray(arrayPointer, Int64(index), self.array!.arrayPointer)
+				self.array!.withPointer { arrayReplaceArray(arrayPointer, Int64(index), $0) }
 			case .string:
 				self.string!.withCString({ arrayReplaceString(arrayPointer, Int64(index), $0) })
 			case .int:
@@ -130,7 +143,7 @@ public struct TOMLValue:
 			case .time:
 				arrayReplaceTime(arrayPointer, Int64(index), self.time!.cTOMLTime)
 			case .dateTime:
-				arrayReplaceDateTime(arrayPointer, Int64(index), self.dateTime!.cTOMLDateTime)
+				self.dateTime!.withCTOMLDateTime({ arrayReplaceDateTime(arrayPointer, Int64(index), $0) })
 		}
 	}
 }

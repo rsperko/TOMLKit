@@ -32,10 +32,16 @@ let package = Package(
 			dependencies: ["CTOML"],
 			exclude: ["TOMLKit.docc"]
 		),
+		.target(
+			name: "CTOMLTestSupport",
+			dependencies: ["CTOML"],
+			path: "Tests/CTOMLTestSupport"
+		),
 		.testTarget(
 			name: "TOMLKitTests",
 			dependencies: [
 				"TOMLKit",
+				"CTOMLTestSupport",
 				.product(name: "Checkit", package: "Checkit"), /* .product(name: "CustomDump", package: "swift-custom-dump") */
 			]
 		),
