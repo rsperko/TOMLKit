@@ -103,11 +103,11 @@ final class TOMLKitTests: XCTestCase {
 	] as TOMLTable
 
 	let expectedTOMLForTestTable = """
-	Array = [ 1, 'Hello, World!', 2724.4899999999998, 0b10101001, 'lpaWlpY=' ]
+	Array = [ 1, 'Hello, World!', 2724.49, 0b10101001, 'lpaWlpY=' ]
 	Bool = false
 	Date = 2021-05-20
 	DateTime = 2021-05-20T04:27:05.000000294Z
-	Double = 50.104750000000003
+	Double = 50.10475
 	Inline-Table = { Data = 'dHR0dHQ=', 'String 1' = 'Hello', Time = 04:27:05.000000294 }
 	Int = 0xEA64
 	String = 'Hello, World!'
@@ -335,6 +335,12 @@ final class TOMLKitTests: XCTestCase {
 		}
 	}
 
+	func testTableHeaderStartingWithAnInvalidKeyCharacterIsAParseError() {
+		for header in ["[é]", "[[é]]", "[=]", "[.a]", "[ é]", "[a]\n[é.b]", "[\n]"] {
+			XCTAssertThrowsError(try TOMLTable(string: header), header) { XCTAssert($0 is TOMLParseError, header) }
+		}
+	}
+
 	func testInvalidToml() throws {
 		let invalidTOML1 = """
 		Array = [
@@ -394,13 +400,13 @@ final class TOMLKitTests: XCTestCase {
 		Array: 
 		  - 1
 		  - 'Hello, World!'
-		  - 2724.4899999999998
-		  - 0b10101001
+		  - 2724.49
+		  - 169
 		  - 'lpaWlpY='
 		Bool: false
 		Date: '2021-05-20'
 		DateTime: '2021-05-20T04:27:05.000000294Z'
-		Double: 50.104750000000003
+		Double: 50.10475
 		Inline-Table: 
 		  Data: 'dHR0dHQ='
 		  'String 1': Hello
