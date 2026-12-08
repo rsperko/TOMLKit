@@ -166,10 +166,21 @@ extension InternalTOMLDecoder.UDC {
 				codingPath: self.codingPath + TOMLCodingKey(index: self.currentIndex),
 				dataDecoder: self.dataDecoder,
 				strictDecoding: self.strictDecoding,
-				notDecodedKeys: self.notDecodedKeys
+				notDecodedKeys: InternalTOMLDecoder.NotDecodedKeys()
 			)
+
+			let decodedValue = try T(from: decoder)
 			self.currentIndex += 1
-			return try T(from: decoder)
+
+			// Only propagate not-decoded keys if the decoding was successful.
+			// Otherwise `Decodable` implementations that attempt multiple
+			// decoding strategies in succession (trying the next if the
+			// previous one failed), don't work.
+			for (key, path) in decoder.notDecodedKeys.keys {
+				self.notDecodedKeys.keys[key] = path
+			}
+
+			return decodedValue
 		}
 	}
 
@@ -187,7 +198,7 @@ extension InternalTOMLDecoder.UDC {
 			)
 		}
 
-		return KeyedDecodingContainer<NestedKey>(
+		let container = KeyedDecodingContainer<NestedKey>(
 			InternalTOMLDecoder.KDC(
 				table: table,
 				codingPath: self.codingPath + TOMLCodingKey(index: self.currentIndex),
@@ -197,6 +208,8 @@ extension InternalTOMLDecoder.UDC {
 				notDecodedKeys: self.notDecodedKeys
 			)
 		)
+		self.currentIndex += 1
+		return container
 	}
 
 	func nestedUnkeyedContainer() throws -> UnkeyedDecodingContainer {
@@ -211,7 +224,7 @@ extension InternalTOMLDecoder.UDC {
 			)
 		}
 
-		return InternalTOMLDecoder.UDC(
+		let container = InternalTOMLDecoder.UDC(
 			nestedArray,
 			codingPath: self.codingPath + TOMLCodingKey(index: self.currentIndex),
 			userInfo: self.userInfo,
@@ -219,6 +232,8 @@ extension InternalTOMLDecoder.UDC {
 			strictDecoding: self.strictDecoding,
 			notDecodedKeys: self.notDecodedKeys
 		)
+		self.currentIndex += 1
+		return container
 	}
 
 	func superDecoder() throws -> Decoder {
